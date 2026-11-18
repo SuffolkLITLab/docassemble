@@ -19,6 +19,13 @@ bash -c \
 && rm /etc/nginx/conf.d/default.conf \
 && apt-get -q -y clean"
 
+# Update jdk to latest as well
+RUN DEBIAN_FRONTEND=noninteractive TERM=xterm LC_CTYPE=C.UTF-8 LANG=C.UTF-8 \
+bash -c \
+"apt-get -q -y update \
+&& apt-get -q -y install --only-upgrade openjdk-25-jre \
+&& apt-get -q -y clean"
+
 COPY --chown=www-data . /tmp/docassemble/
 
 RUN DEBIAN_FRONTEND=noninteractive TERM=xterm LC_CTYPE=C.UTF-8 LANG=C.UTF-8 \
