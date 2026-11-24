@@ -2118,6 +2118,12 @@ url("./fonts/bootstrap-icons.woff?dd67030699838ea613ee6dbda90effa6") format("wof
 .combobox-container button[aria-expanded="true"] svg {
   transform: rotate(180deg) translate(0, -1px);
 }
+
+mark {
+  font-weight: bolder;
+  padding: 0px;
+  background-color: none;
+}
 /*! =======================================================
                       VERSION  10.6.2              
 ========================================================= */
