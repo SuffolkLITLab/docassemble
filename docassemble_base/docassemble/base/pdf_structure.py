@@ -5,6 +5,7 @@ untagged content or certify the result as PDF/UA or PDF/A.
 """
 
 from pikepdf import Array, Dictionary, Name, Pdf, Stream, String
+from .logger import logmessage
 
 
 def _items(value):
@@ -136,7 +137,7 @@ def ensure_pdf_file_metadata(path, password=""):
 class PdfStructureMerger:
     """Append full PDFs while preserving their existing tag trees and language.
 
-    PDF 2.0 namespace-based tags are rejected explicitly rather than silently
+    PDF 2.0 namespace-based tags show a warning log and are silently
     flattened. The inputs are open working copies, never saved back to sources.
     """
 
@@ -183,9 +184,7 @@ class PdfStructureMerger:
     @staticmethod
     def _check(root):
         if "/Namespaces" in root or any("/NS" in e for e in _elements(root)):
-            raise ValueError(
-                "Concatenating PDF 2.0 namespace-based tags is not supported"
-            )
+            logmessage("Concatenating PDF 2.0 namespace-based tags is not supported; skipping")
 
     def _adopt(self, children, language):
         for child in children:

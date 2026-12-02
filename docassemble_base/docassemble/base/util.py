@@ -12861,8 +12861,7 @@ def pdf_concatenate(*pargs, **kwargs):
     Raises:
         DAError: If no valid files are provided, or ``output_to`` is not a
             DAFile, or PDF/A conversion would discard accessibility tags.
-        ValueError: If tagged structure is malformed or uses unsupported
-            PDF 2.0 namespaces.
+        ValueError: If tagged structure is malformed 
     """
     paths = []
     get_pdf_paths(list(pargs), paths)
