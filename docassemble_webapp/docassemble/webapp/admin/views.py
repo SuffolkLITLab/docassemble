@@ -1,5 +1,6 @@
 import re
 import sys
+import threading
 import shutil
 import werkzeug
 import humanize
@@ -8,6 +9,7 @@ import yaml as standardyaml
 import ruamel.yaml
 from flask import (
     redirect,
+    copy_current_request_context,
     jsonify,
     make_response,
     session,
@@ -23,6 +25,7 @@ from docassemble_flask_user import login_required, roles_required
 from docassemble.base.error import DAError, DAException
 from docassemble.base.functions import package_template_filename
 from docassemble.base.generate_key import random_string
+from docassemble.base.interview_cache import get_interview
 from docassemble.base.language.control import set_language
 from docassemble.base.language.words import word
 from docassemble.base.thread_context import this_thread
@@ -128,6 +131,40 @@ def config_page():
     return response
 
 
+# warm the interview cache in one background thread, /list returns 503 until it is done
+_catalog_state = {'started': False, 'ready': False}
+_catalog_lock = threading.Lock()
+
+def _warm_catalog():
+    try:
+        setup_translation()
+        for _key, yaml_filename in sorted(daconfig['dispatch'].items()):
+            try:
+                get_interview(yaml_filename)
+            except Exception:
+                logmessage("interview_dispatch: unable to load interview file " + yaml_filename)
+    finally:
+        _catalog_state['ready'] = True
+
+
+def catalog_ready():
+    if _catalog_state['ready']:
+        return True
+    with _catalog_lock:
+        if not _catalog_state['started']:
+            _catalog_state['started'] = True
+            threading.Thread(target=copy_current_request_context(_warm_catalog), daemon=True).start()
+    return False
+
+
+def catalog_loading_response(is_json):
+    if is_json:
+        response = make_response(jsonify(action='loading'), 503)
+    else:
+        response = make_response('The list of interviews is still loading. Please try again in a minute.', 503)
+    response.headers['Retry-After'] = '30'
+    return response
+
 @admin_bp.route('/list', methods=['GET'])
 def interview_start():
     if current_user.is_anonymous and not daconfig.get('allow anonymous access', True):
@@ -157,6 +194,8 @@ def interview_start():
         embed = True
     else:
         embed = False
+    if not catalog_ready():
+        return catalog_loading_response(is_json)
     interview_info = interview_menu(absolute_urls=embed, start_new=False, tag=tag)
     if is_json:
         return jsonify(action='menu', interviews=interview_info)
