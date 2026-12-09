@@ -12,6 +12,7 @@ server {
     location @docassemble {
         include uwsgi_params;
         uwsgi_param HTTP_X_REQUEST_ID $request_id;
+        uwsgi_param HTTP_X_REQUEST_START $msec;
         uwsgi_pass unix:///var/run/uwsgi/docassemble.sock;
     }
 

@@ -8,6 +8,15 @@ from docassemble.base.thread_context import empty_globals, global_context
 from docassemble.webapp.config import DEFAULT_LANGUAGE, DEBUG, daconfig
 from docassemble.webapp.interview.helpers import get_part
 
+
+def queue_wait(elapsed):
+    # nginx stamps each request with the time it passed it on, so the gap up to when Flask started is the wait in uWSGI's queue
+    try:
+        return max(0, time.time() - elapsed - float(request.environ.get('HTTP_X_REQUEST_START')))
+    except (TypeError, ValueError):
+        return None
+
+
 def init_app(app):
     @app.template_filter('word')
     def word_filter(text):
@@ -82,6 +91,11 @@ def init_app(app):
     @app.after_request
     def add_server_timing(response):
         if DEBUG and 'request_started' in g:
-            elapsed_ms = (time.perf_counter() - g.request_started) * 1000
-            response.headers['Server-Timing'] = f'total;dur={elapsed_ms:.1f}'
+            timings = {}
+            elapsed = time.perf_counter() - g.request_started
+            wait = queue_wait(elapsed)
+            if wait is not None:
+                timings['queue'] = wait
+            timings['total'] = elapsed
+            response.headers['Server-Timing'] = ', '.join(f'{name};dur={seconds * 1000:.1f}' for name, seconds in timings.items())
         return response
