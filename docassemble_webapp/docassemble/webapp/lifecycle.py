@@ -2,6 +2,7 @@ import re
 import time
 import redis
 from flask import session, request, g, has_app_context
+from flask_login import current_user
 from sqlalchemy import event
 from sqlalchemy.engine import Engine
 from docassemble.base.functions import parse_accept_language
@@ -26,31 +27,33 @@ def add_timing(name, started):
         g.timings[name] = g.timings.get(name, 0) + time.perf_counter() - started
 
 
-if DEBUG:
-    @event.listens_for(Engine, 'before_cursor_execute')
-    def start_query(conn, cursor, statement, parameters, context, executemany):
-        conn.info['query_started'] = time.perf_counter()
+@event.listens_for(Engine, 'before_cursor_execute')
+def start_query(conn, cursor, statement, parameters, context, executemany):
+    conn.info['query_started'] = time.perf_counter()
 
-    @event.listens_for(Engine, 'after_cursor_execute')
-    def add_query_time(conn, cursor, statement, parameters, context, executemany):
-        # adds up every query in the request into one 'db' time
-        started = conn.info.get('query_started')
-        if started is not None and has_app_context() and 'timings' in g:
-            add_timing('db', started)
-            g.query_count = g.get('query_count', 0) + 1
 
-    def time_redis(method):
-        def wrapper(*args, **kwargs):
-            started = time.perf_counter()
-            try:
-                return method(*args, **kwargs)
-            finally:
-                add_timing('redis', started)
-        return wrapper
+@event.listens_for(Engine, 'after_cursor_execute')
+def add_query_time(conn, cursor, statement, parameters, context, executemany):
+    # adds up every query in the request into one 'db' time
+    started = conn.info.get('query_started')
+    if started is not None and has_app_context() and 'timings' in g:
+        add_timing('db', started)
+        g.query_count = g.get('query_count', 0) + 1
 
-    # every command goes through one of these two, so this covers all the redis clients
-    redis.Redis.execute_command = time_redis(redis.Redis.execute_command)
-    redis.client.Pipeline.execute = time_redis(redis.client.Pipeline.execute)
+
+def time_redis(method):
+    def wrapper(*args, **kwargs):
+        started = time.perf_counter()
+        try:
+            return method(*args, **kwargs)
+        finally:
+            add_timing('redis', started)
+    return wrapper
+
+
+# every command goes through one of these two, so this covers all the redis clients
+redis.Redis.execute_command = time_redis(redis.Redis.execute_command)
+redis.client.Pipeline.execute = time_redis(redis.client.Pipeline.execute)
 
 
 def init_app(app):
@@ -127,13 +130,15 @@ def init_app(app):
 
     @app.after_request
     def add_server_timing(response):
-        if DEBUG and 'request_started' in g:
+        if 'request_started' in g:
             timings = {}
             elapsed = time.perf_counter() - g.request_started
-            wait = queue_wait(elapsed)
-            if wait is not None:
-                timings['queue'] = wait
-            timings.update(g.timings)
+            # everyone gets the total, the breakdown is for debug mode and admins
+            if DEBUG or (current_user.is_authenticated and current_user.has_role('admin')):
+                wait = queue_wait(elapsed)
+                if wait is not None:
+                    timings['queue'] = wait
+                timings.update(g.timings)
             timings['total'] = elapsed
             entries = []
             for name, seconds in timings.items():
