@@ -1,5 +1,6 @@
 import re
 import time
+import redis
 from flask import session, request, g, has_app_context
 from sqlalchemy import event
 from sqlalchemy.engine import Engine
@@ -20,9 +21,9 @@ def queue_wait(elapsed):
 
 
 def add_timing(name, started):
-    # lets a view record how long one stage took, for the Server-Timing header
-    if 'timings' in g:
-        g.timings[name] = time.perf_counter() - started
+    # adds the time since 'started' to one stage of the Server-Timing header
+    if has_app_context() and 'timings' in g:
+        g.timings[name] = g.timings.get(name, 0) + time.perf_counter() - started
 
 
 if DEBUG:
@@ -35,8 +36,21 @@ if DEBUG:
         # adds up every query in the request into one 'db' time
         started = conn.info.get('query_started')
         if started is not None and has_app_context() and 'timings' in g:
-            g.timings['db'] = g.timings.get('db', 0) + time.perf_counter() - started
+            add_timing('db', started)
             g.query_count = g.get('query_count', 0) + 1
+
+    def time_redis(method):
+        def wrapper(*args, **kwargs):
+            started = time.perf_counter()
+            try:
+                return method(*args, **kwargs)
+            finally:
+                add_timing('redis', started)
+        return wrapper
+
+    # every command goes through one of these two, so this covers all the redis clients
+    redis.Redis.execute_command = time_redis(redis.Redis.execute_command)
+    redis.client.Pipeline.execute = time_redis(redis.client.Pipeline.execute)
 
 
 def init_app(app):
