@@ -9,7 +9,6 @@ import yaml as standardyaml
 import ruamel.yaml
 from flask import (
     redirect,
-    copy_current_request_context,
     jsonify,
     make_response,
     session,
@@ -25,10 +24,10 @@ from docassemble_flask_user import login_required, roles_required
 from docassemble.base.error import DAError, DAException
 from docassemble.base.functions import package_template_filename
 from docassemble.base.generate_key import random_string
-from docassemble.base.interview_cache import get_interview
+from docassemble.base.interview_cache import get_interview_summary
 from docassemble.base.language.control import set_language
 from docassemble.base.language.words import word
-from docassemble.base.thread_context import this_thread
+from docassemble.base.thread_context import empty_globals, global_context, this_thread
 from docassemble.webapp.cloud.utils import cloud
 from docassemble.webapp.config import (
     daconfig,
@@ -137,12 +136,12 @@ _catalog_lock = threading.Lock()
 
 def _warm_catalog():
     try:
-        setup_translation()
-        for _key, yaml_filename in sorted(daconfig['dispatch'].items()):
-            try:
-                get_interview(yaml_filename)
-            except Exception:
-                logmessage("interview_dispatch: unable to load interview file " + yaml_filename)
+        with global_context(empty_globals()):
+            for _key, yaml_filename in sorted(daconfig['dispatch'].items()):
+                try:
+                    get_interview_summary(yaml_filename)
+                except Exception:
+                    logmessage("interview_dispatch: unable to load interview file " + yaml_filename)
     finally:
         _catalog_state['ready'] = True
 
@@ -153,7 +152,7 @@ def catalog_ready():
     with _catalog_lock:
         if not _catalog_state['started']:
             _catalog_state['started'] = True
-            threading.Thread(target=copy_current_request_context(_warm_catalog), daemon=True).start()
+            threading.Thread(target=_warm_catalog, daemon=True).start()
     return False
 
 
