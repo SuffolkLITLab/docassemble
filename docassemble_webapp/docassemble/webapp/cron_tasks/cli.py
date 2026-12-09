@@ -9,7 +9,7 @@ from flask_login import login_user
 from sqlalchemy import or_, and_, select
 from sqlalchemy.orm import aliased, joinedload
 from docassemble.base.functions import SS_NEW, SS_IGNORE, dict_as_json
-from docassemble.base.interview_cache import get_interview
+from docassemble.base.interview_cache import get_interview, get_interview_summary
 from docassemble.base.parse import InterviewStatus
 from docassemble.base.thread_context import (
     empty_globals,
@@ -194,7 +194,7 @@ def run_cron(the_cron_type):
         filenames = []
         for filename in get_filenames():
             try:
-                interview = get_interview(filename)
+                interview = get_interview_summary(filename)
             except:
                 continue
             found = False
