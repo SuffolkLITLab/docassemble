@@ -1,6 +1,6 @@
 import copy
 from flask_login import current_user
-from docassemble.base.interview_cache import get_interview
+from docassemble.base.interview_cache import get_interview_summary
 from docassemble.base.language.words import word
 from docassemble.webapp.config import daconfig
 from docassemble.webapp.hooks.impl import hookimpl
@@ -12,7 +12,7 @@ def interview_menu(absolute_urls, start_new, tag):
     interview_info = []
     for key, yaml_filename in sorted(daconfig['dispatch'].items()):
         try:
-            interview = get_interview(yaml_filename)
+            interview = get_interview_summary(yaml_filename)
             if interview.is_unlisted():
                 continue
             if current_user.is_anonymous:
