@@ -1,6 +1,8 @@
 import re
 import time
-from flask import session, request, g
+from flask import session, request, g, has_app_context
+from sqlalchemy import event
+from sqlalchemy.engine import Engine
 from docassemble.base.functions import parse_accept_language
 from docassemble.base.language.control import set_language
 from docassemble.base.language.words import word
@@ -21,6 +23,20 @@ def add_timing(name, started):
     # lets a view record how long one stage took, for the Server-Timing header
     if 'timings' in g:
         g.timings[name] = time.perf_counter() - started
+
+
+if DEBUG:
+    @event.listens_for(Engine, 'before_cursor_execute')
+    def start_query(conn, cursor, statement, parameters, context, executemany):
+        conn.info['query_started'] = time.perf_counter()
+
+    @event.listens_for(Engine, 'after_cursor_execute')
+    def add_query_time(conn, cursor, statement, parameters, context, executemany):
+        # adds up every query in the request into one 'db' time
+        started = conn.info.get('query_started')
+        if started is not None and has_app_context() and 'timings' in g:
+            g.timings['db'] = g.timings.get('db', 0) + time.perf_counter() - started
+            g.query_count = g.get('query_count', 0) + 1
 
 
 def init_app(app):
@@ -105,5 +121,11 @@ def init_app(app):
                 timings['queue'] = wait
             timings.update(g.timings)
             timings['total'] = elapsed
-            response.headers['Server-Timing'] = ', '.join(f'{name};dur={seconds * 1000:.1f}' for name, seconds in timings.items())
+            entries = []
+            for name, seconds in timings.items():
+                entry = f'{name};dur={seconds * 1000:.1f}'
+                if name == 'db':
+                    entry += f';desc="queries: {g.query_count}"'
+                entries.append(entry)
+            response.headers['Server-Timing'] = ', '.join(entries)
         return response
