@@ -17,6 +17,12 @@ def queue_wait(elapsed):
         return None
 
 
+def add_timing(name, started):
+    # lets a view record how long one stage took, for the Server-Timing header
+    if 'timings' in g:
+        g.timings[name] = time.perf_counter() - started
+
+
 def init_app(app):
     @app.template_filter('word')
     def word_filter(text):
@@ -53,6 +59,7 @@ def init_app(app):
     @app.before_request
     def start_timer():
         g.request_started = time.perf_counter()
+        g.timings = {}
 
 
     @app.before_request
@@ -96,6 +103,7 @@ def init_app(app):
             wait = queue_wait(elapsed)
             if wait is not None:
                 timings['queue'] = wait
+            timings.update(g.timings)
             timings['total'] = elapsed
             response.headers['Server-Timing'] = ', '.join(f'{name};dur={seconds * 1000:.1f}' for name, seconds in timings.items())
         return response

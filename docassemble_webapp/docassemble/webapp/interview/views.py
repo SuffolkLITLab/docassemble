@@ -4,6 +4,7 @@ import json
 import pickle
 import re
 import tempfile
+import time
 import os
 import base64
 from urllib.parse import quote as urllibquote
@@ -157,6 +158,7 @@ from docassemble.webapp.utils.helpers import (
     delete_session_sessions,
 )
 from docassemble.webapp.interview.dictionary import fresh_dictionary
+from docassemble.webapp.lifecycle import add_timing
 from docassemble.webapp.utils.hooks import url_for
 from docassemble.webapp.lock import obtain_lock, release_lock
 from docassemble.webapp.utils.logger import logmessage
@@ -2260,7 +2262,9 @@ def index(action_argument=None, refer=None):
     if action is not None:
         interview_status.current_info.update(action)
     with user_dict_context(user_dict), old_user_dict_context(old_user_dict):
+        assemble_started = time.perf_counter()
         interview.assemble(user_dict, interview_status, old_user_dict, force_question=special_question)
+        add_timing('assemble', assemble_started)
     current_language = get_language()
     session['language'] = current_language
     if not interview_status.can_go_back:
@@ -2502,6 +2506,7 @@ def index(action_argument=None, refer=None):
         if response_wrapper:
             response_wrapper(response_to_send)
         return response_to_send
+    render_started = time.perf_counter()
     messages = get_flashed_messages(with_categories=True) + error_messages
     if messages and len(messages):
         notification_interior = ''
@@ -3076,6 +3081,7 @@ def index(action_argument=None, refer=None):
         response = make_response(output.encode('utf-8'), '200 OK')
         response.headers['Content-type'] = 'text/html; charset=utf-8'
         response.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, post-check=0, pre-check=0, max-age=0'
+    add_timing('render', render_started)
     if save_status != SS_IGNORE:
         release_lock(user_code, yaml_filename)
     if 'in error' in session:
