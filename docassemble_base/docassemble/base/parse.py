@@ -7912,6 +7912,7 @@ class Interview:
 
     def __init__(self, **kwargs):
         self.source = None
+        self.metadata_only = kwargs.get('metadata_only', False)
         self.questions = {}
         self.generic_questions = {}
         self.questions_by_id = {}
@@ -8370,6 +8371,9 @@ class Interview:
                     except:
                         error_to_raise = DASourceError(f'Error reading YAML file {source.path} in the block on line {line_number}\n\nDocument source code was:\n\n---\n{source_code.strip()}\n---\n\nError was:\n\n' + str(err_mess.__class__.__name__))
                     raise error_to_raise
+                if self.metadata_only and not (isinstance(document, dict) and ('metadata' in document or 'include' in document)):
+                    line_number += lines_in_code
+                    continue
                 if document is not None:
                     try:
                         question = Question(document, self, source=source, package=source_package, source_code=source_code, line_number=line_number)
