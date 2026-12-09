@@ -1,4 +1,5 @@
 import re
+import time
 from flask import session, request, g
 from docassemble.base.functions import parse_accept_language
 from docassemble.base.language.control import set_language
@@ -41,6 +42,11 @@ def init_app(app):
 
 
     @app.before_request
+    def start_timer():
+        g.request_started = time.perf_counter()
+
+
+    @app.before_request
     def setup_variables():
         # reset_local_variables()
         global_object = empty_globals()
@@ -70,4 +76,12 @@ def init_app(app):
             response.headers["Content-Security-Policy"] = "frame-ancestors 'self';"
         elif daconfig.get('cross site domains', []):
             response.headers["Content-Security-Policy"] = "frame-ancestors 'self' " + ' '.join(daconfig['cross site domains']) + ';'
+        return response
+
+
+    @app.after_request
+    def add_server_timing(response):
+        if DEBUG and 'request_started' in g:
+            elapsed_ms = (time.perf_counter() - g.request_started) * 1000
+            response.headers['Server-Timing'] = f'total;dur={elapsed_ms:.1f}'
         return response
