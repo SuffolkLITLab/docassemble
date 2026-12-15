@@ -1026,6 +1026,10 @@ def background_action(yaml_filename, user_info, session_code, secret, url, url_r
                 return ReturnValue(extra=extra)
             the_current_info['encrypted'] = is_encrypted
             release_lock(session_code, yaml_filename)
+            try:
+                db.session.rollback()
+            except Exception as rollback_err:
+                logmessage("background_action: rollback failed: " + str(rollback_err))
             if user_dict is None:
                 logmessage("background_action: dictionary could not be found")
                 return ReturnValue(extra=extra)
