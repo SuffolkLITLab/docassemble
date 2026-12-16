@@ -64,6 +64,14 @@ if alchemy_connect_string.startswith('postgres'):
             cert_file = os.path.join(daconfig.get('web server certificate directory', '/var/www/.certs'), filename)
             if os.path.isfile(cert_file):
                 alchemy_connect_args[postgres_parameter] = cert_file
+    # Send keepalive packets so a silent connection isn't dropped along the way, and
+    # give up quickly on a dead one instead of waiting on the system default
+    alchemy_connect_args['connect_timeout'] = 10
+    alchemy_connect_args['keepalives'] = 1
+    alchemy_connect_args['keepalives_idle'] = 30
+    alchemy_connect_args['keepalives_interval'] = 10
+    alchemy_connect_args['keepalives_count'] = 3
+    alchemy_connect_args['tcp_user_timeout'] = 30000
 
 
 def connection_string():

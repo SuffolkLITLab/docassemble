@@ -46,6 +46,7 @@ from docassemble.webapp.config import (
 from docassemble.webapp.daredis import r
 from docassemble.webapp.develop.oauth import RedisCredStorage
 from docassemble.webapp.errors import error_notification
+from docassemble.webapp.extensions import db
 from docassemble.webapp.files.file_access import get_info_from_file_number
 from docassemble.webapp.files.savedfile import SavedFile
 from docassemble.webapp.flask_app import flaskapp
@@ -1025,6 +1026,10 @@ def background_action(yaml_filename, user_info, session_code, secret, url, url_r
                 return ReturnValue(extra=extra)
             the_current_info['encrypted'] = is_encrypted
             release_lock(session_code, yaml_filename)
+            try:
+                db.session.rollback()
+            except Exception as rollback_err:
+                logmessage("background_action: rollback failed: " + str(rollback_err))
             if user_dict is None:
                 logmessage("background_action: dictionary could not be found")
                 return ReturnValue(extra=extra)
@@ -1035,6 +1040,12 @@ def background_action(yaml_filename, user_info, session_code, secret, url, url_r
                 with user_dict_context(user_dict):
                     interview.assemble(user_dict, interview_status)
             except BaseException as e:
+                # a failed database call leaves the session unusable until it is rolled back
+                # without this, the error callback below fails with PendingRollbackError
+                try:
+                    db.session.rollback()
+                except Exception as rollback_err:
+                    logmessage("background_action: rollback failed: " + str(rollback_err))
                 if hasattr(e, '__traceback__'):
                     logmessage("Error in assembly: " + str(e.__class__.__name__) + ": " + str(e) + ": " + str(traceback.format_tb(e.__traceback__)))
                 else:
