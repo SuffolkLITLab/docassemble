@@ -61,20 +61,26 @@ def init_app(app):
     @app.errorhandler(Exception)
     def server_error(the_error):
         setup_translation()
-        if hasattr(the_error, 'interview') and the_error.interview.debug and hasattr(the_error, 'interview_status'):
+        if hasattr(the_error, 'interview') and hasattr(the_error, 'interview_status'):
             the_history = get_history(the_error.interview, the_error.interview_status)
         else:
             the_history = None
+        if the_error.interview.debug:
+            user_shown_history = the_history
+        else:
+            user_shown_history = None
         the_vars = None
         if isinstance(the_error, DASourceError):
+            errmess = str(the_error)
             if (DEBUG and daconfig.get('development site is protected', False)) or (current_user.is_authenticated and current_user.has_role('admin', 'developer')):
-                errmess = str(the_error)
+                user_shown_errmess = str(the_error)
             else:
-                errmess = word("There was an error. Please contact the system administrator.")
+                user_shown_errmess = word("There was an error. Please contact the system administrator.")
             the_trace = None
             logmessage(str(the_error))
         elif isinstance(the_error, (DAError, DANotFoundError, DAInvalidFilename)):
             errmess = str(the_error)
+            user_shown_errmess = errmess
             the_trace = None
             logmessage(errmess)
         elif isinstance(the_error, TemplateError):
@@ -86,6 +92,7 @@ def init_app(app):
             if hasattr(the_error, 'docx_context'):
                 errmess += "\n\nContext:\n" + "\n".join(map(lambda x: "  " + x, the_error.docx_context))
             the_trace = traceback.format_exc()
+            user_shown_errmess = errmess
             try:
                 logmessage(errmess)
             except:
@@ -105,6 +112,7 @@ def init_app(app):
                 errmess += "\nIn line: " + str(the_error.da_line_with_error)
             if hasattr(the_error, 'da_asking_question'):
                 errmess += "\nNeeded by question: " + str(the_error.da_asking_question)
+            user_shown_errmess = errmess
             try:
                 logmessage(errmess)
             except:
@@ -147,12 +155,17 @@ def init_app(app):
                     if re.match('Exception', line):
                         flask_logtext = []
                     flask_logtext.append(line)
-        orig_errmess = errmess
+        orig_user_shown_errmess = user_shown_errmess
         errmess = noquote(errmess)
+        user_shown_errmess = noquote(user_shown_errmess)
         if re.search(r'\n', errmess):
             errmess = '<pre>' + errmess + '</pre>'
         else:
             errmess = '<blockquote class="blockquote">' + errmess + '</blockquote>'
+        if re.search(r'\n', user_shown_errmess):
+            user_shown_errmess = '<pre>' + user_shown_errmess + '</pre>'
+        else:
+            user_shown_errmess = '<blockquote class="blockquote">' + user_shown_errmess + '</blockquote>'
         initial_values = {
             "daMessageLog": get_message_log(),
             "daNotificationContainer": NOTIFICATION_CONTAINER % ('',),
@@ -170,7 +183,7 @@ def init_app(app):
                     pass
             if 'in error' not in session and this_thread.interview is not None and 'error action' in this_thread.interview.consolidated_metadata:
                 session['in error'] = True
-                return index(action_argument={'action': this_thread.interview.consolidated_metadata['error action'], 'arguments': {'error_message': orig_errmess, 'error_history': the_history, 'error_trace': the_trace}}, refer=['error'])
+                return index(action_argument={'action': this_thread.interview.consolidated_metadata['error action'], 'arguments': {'error_message': orig_user_shown_errmess, 'error_history': user_shown_history, 'error_trace': the_trace}}, refer=['error'])
         if int(int(error_code)/100) == 4:
             show_debug = False
         elif isinstance(the_error, (DAError, DAInvalidFilename)):
@@ -194,7 +207,7 @@ def init_app(app):
         error_page_extra_js = get_part('error page extra javascript')
         if isinstance(error_page_extra_js, Markup):
             extra_js += error_page_extra_js
-        return render_template(the_template, verbose=daconfig.get('verbose error messages', True), version_warning=None, error=errmess, historytext=str(the_history), logtext=str(the_trace), extra_js=extra_js, special_error=special_error_html, show_debug=show_debug, yaml_filename=yaml_filename, show_retry=show_retry), error_code
+        return render_template(the_template, verbose=daconfig.get('verbose error messages', True), version_warning=None, error=user_shown_errmess, historytext=str(user_shown_history), logtext=str(the_trace), extra_js=extra_js, special_error=special_error_html, show_debug=show_debug, yaml_filename=yaml_filename, show_retry=show_retry), error_code
 
 
     @app.errorhandler(CSRFError)
@@ -259,7 +272,10 @@ def error_notification(err, message=None, history=None, trace=None, referer=None
             referer = str(the_request.referrer)
         except:
             referer = None
-        ipaddress = get_requester_ip(the_request)
+        try:
+            ipaddress = get_requester_ip(the_request)
+        except:
+            ipaddress = None
     else:
         referer = None
         ipaddress = None

@@ -11,6 +11,7 @@ from urllib.parse import quote
 import httplib2
 import iso8601
 import apiclient
+from types import SimpleNamespace
 # import oauth2client.client
 from flask_login import login_user
 from docassemble.base.error import DAError
@@ -1061,7 +1062,8 @@ def background_action(yaml_filename, user_info, session_code, secret, url, url_r
                 else:
                     error_trace = None
                 variables = list(reversed(list(this_thread.current_variable)))
-                error_notification(e, message=error_message, trace=error_trace)
+                mock_request = SimpleNamespace({"url": url, "referrer": ""})
+                error_notification(e, message=error_message, trace=error_trace, the_request=mock_request)
                 if 'on_error' not in this_thread.current_info:
                     return ReturnValue(ok=False, error_message=error_message, error_type=error_type, error_trace=error_trace, variables=variables)
                 logmessage("Time in background action before error callback was " + str(time.time() - start_time))
@@ -1125,7 +1127,8 @@ def background_action(yaml_filename, user_info, session_code, secret, url, url_r
                     else:
                         error_trace = None
                     variables = list(reversed(list(this_thread.current_variable)))
-                    error_notification(e, message=error_message, trace=error_trace)
+                    mock_request = SimpleNamespace({"url": url, "referrer": ""})
+                    error_notification(e, message=error_message, trace=error_trace, the_request=mock_request)
                     has_error = True
                 # is this right?  Save even though there was an error on assembly?
                 set_language(old_language)
@@ -1163,7 +1166,14 @@ def background_action(yaml_filename, user_info, session_code, secret, url, url_r
                 error_trace = None
                 error_message = interview_status.question_text
                 variables = list(reversed(list(this_thread.current_variable)))
-                error_notification(Exception("The end result of the background action was the seeking of the variable " + sought_message + ", which resulted in asking this question: " + repr(str(interview_status.question_text).strip())))
+
+                try:
+                    history = get_history(interview, interview_status)
+                except:
+                    history = None
+                    logmessage("background_action: couldn't get history from interview and interview status")
+
+                error_notification(Exception("The end result of the background action was the seeking of the variable " + sought_message + ", which resulted in asking this question: " + repr(str(interview_status.question_text).strip())), history=history)
                 if 'on_error' not in this_thread.current_info:
                     return ReturnValue(ok=False, error_type=error_type, error_trace=error_trace, error_message=error_message, variables=variables, extra=extra)
                 return process_error(interview, session_code, yaml_filename, secret, user_info, url, url_root, is_encrypted, error_type, error_message, error_trace, variables, extra)
