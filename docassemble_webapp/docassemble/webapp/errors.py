@@ -1,3 +1,4 @@
+import hashlib
 import json
 import traceback
 import re
@@ -279,21 +280,33 @@ def error_notification(err, message=None, history=None, trace=None, referer=None
         except:
             pass
     the_interview_path = interview_path()
+    lines = str(errmess).strip().splitlines()
+    headline = lines[0][:80] if lines else ''
+    same_error = err.__class__.__name__ + '|' + str(the_interview_path) + '|' + re.sub(r'\d+', '', headline)
+    fingerprint = hashlib.sha1(same_error.encode('utf-8', 'replace')).hexdigest()[:10]
+    logmessage('app_event: level=error class=%s interview=%s fingerprint=%s request_id=%s' % (
+        err.__class__.__name__, str(the_interview_path).replace(' ', '_'), fingerprint, request_id))
+    skipped = 0
     try:
-        the_key = 'da:errornotification:' + str(ipaddress)
-        existing = r.get(the_key)
-        pipe = r.pipeline()
-        pipe.set(the_key, 1)
-        pipe.expire(the_key, 60)
-        pipe.execute()
-        if existing:
+        the_key = 'da:errornotification:' + fingerprint
+        if not r.set(the_key, 1, nx=True, ex=60):
+            r.incr(the_key + ':skipped')
+            r.expire(the_key + ':skipped', 3600)
             return
-    except:
-        pass
+        skipped = int(r.get(the_key + ':skipped') or 0)
+        r.delete(the_key + ':skipped')
+    except Exception as ex:
+        logmessage('error_notification throttle failed: ' + repr(ex))
     try:
         try:
+            subject = current_app.config['APP_NAME'] + " error: " + err.__class__.__name__
+            if headline:
+                subject += " - " + headline
             html = "<html>\n  <body>\n    <p>There was an error in the " + current_app.config['APP_NAME'] + " current_application.</p>\n    <p>The error message was:</p>\n<pre>" + err.__class__.__name__ + ": " + str(errmess) + "</pre>\n"
             body = "There was an error in the " + current_app.config['APP_NAME'] + " application.\n\nThe error message was:\n\n" + err.__class__.__name__ + ": " + str(errmess)
+            if skipped:
+                body += "\n\nEmails skipped since the last one: " + str(skipped)
+                html += "<p>Emails skipped since the last one: " + str(skipped) + "</p>"
             if trace is not None:
                 body += "\n\n" + str(trace)
                 html += "<pre>" + str(trace) + "</pre>"
@@ -318,14 +331,11 @@ def error_notification(err, message=None, history=None, trace=None, referer=None
             if email_address is not None:
                 body += "\n\nThe user was " + str(email_address)
                 html += "<p>The user was " + str(email_address) + "</p>"
-            if trace is not None:
-                body += "\n\n" + str(trace)
-                html += "<pre>" + str(trace) + "</pre>"
             if 'external hostname' in daconfig and daconfig['external hostname'] is not None:
                 body += "\n\nThe external hostname was " + str(daconfig['external hostname'])
                 html += "<p>The external hostname was " + str(daconfig['external hostname']) + "</p>"
             html += "\n  </body>\n</html>"
-            msg = Message(current_app.config['APP_NAME'] + " error: " + err.__class__.__name__, recipients=email_recipients, body=body, html=html)
+            msg = Message(subject, recipients=email_recipients, body=body, html=html)
             if json_filename:
                 with open(json_filename, 'rb') as fp:
                     msg.attach('variables.json', 'application/json', fp.read())
@@ -334,10 +344,10 @@ def error_notification(err, message=None, history=None, trace=None, referer=None
             logmessage(str(zerr))
             body = "There was an error in the " + current_app.config['APP_NAME'] + " application."
             html = "<html>\n  <body>\n    <p>There was an error in the " + current_app.config['APP_NAME'] + " application.</p>\n  </body>\n</html>"
-            msg = Message(current_app.config['APP_NAME'] + " error: " + err.__class__.__name__, recipients=email_recipients, body=body, html=html)
+            msg = Message(subject, recipients=email_recipients, body=body, html=html)
             if json_filename:
                 with open(json_filename, 'rb') as fp:
                     msg.attach('variables.json', 'application/json', fp.read())
             da_send_mail(msg, None)
-    except:
-        pass
+    except Exception as ex:
+        logmessage('error_notification failed: ' + repr(ex))

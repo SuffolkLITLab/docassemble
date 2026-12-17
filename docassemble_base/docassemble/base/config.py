@@ -541,6 +541,8 @@ def load(**kwargs):
             daconfig['supervisor'] = {}
     else:
         daconfig['supervisor'] = {}
+    if 'suppress error notifications' in daconfig and 'suppress error notificiations' not in daconfig:
+        daconfig['suppress error notificiations'] = daconfig['suppress error notifications']
     if 'suppress error notificiations' in daconfig and isinstance(daconfig['suppress error notificiations'], list):
         ok = True
         for item in daconfig['suppress error notificiations']:
