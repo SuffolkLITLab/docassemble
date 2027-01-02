@@ -960,7 +960,7 @@ def as_html(status, debug, root, validation_rules, field_error, the_progress_bar
             output += markdown_to_html(status.question_text, trim=True, status=status)
         else:
             output += word('Sign Your Name')
-        output += '</div>\n                  </div>\n                </div>\n              </div>\n              <div class="dasigtoppart" id="dasigtoppart">\n                <div id="daerrormess" class="dasigerrormessage dasignotshowing">' + word("You must sign your name to continue.") + '</div>\n'
+        output += '</div>\n                  </div>\n                </div>\n              </div>\n              <div class="dasigtoppart" id="dasigtoppart">\n                <div aria-live="assertive" aria-atomic="true"><div id="daerrormess" class="dasigerrormessage dasignotshowing">' + word("You must sign your name to continue.") + '</div></div>\n'
         if status.pre:
             output += '                <div class="d-none d-sm-block da-d-sm-block">' + markdown_to_html(status.pre, trim=False, status=status) + '</div>\n'
         if status.question_text:

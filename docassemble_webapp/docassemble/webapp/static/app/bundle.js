@@ -21872,7 +21872,6 @@ function daInitializeSignature(penColor, defaultImage) {
       document.getElementById("da_sig_required").value == "1"
     ) {
       $("#daerrormess").removeClass("dasignotshowing");
-      da_flash($("#daerrormess").html(), "aria");
       setTimeout(function () {
         $("#daerrormess").addClass("dasignotshowing");
       }, 3000);
